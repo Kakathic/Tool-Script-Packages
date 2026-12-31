@@ -118,15 +118,18 @@ jobs:
         if: env.BOOTSTRAP == 'true'
         working-directory: termux-packages
         run: |
+          # Chỉ dùng kho riêng: gói của kho Termux chính thức cài theo com.termux nên bootstrap sẽ rỗng.
           if [ "$MODE" = none ]; then
-            # Chưa build/cập nhật kho riêng: lấy gói nền từ kho Termux chính thức.
-            source_repo="https://packages-cf.termux.dev/apt/termux-main"
+            source_repo="$REPO_URL"
+            curl -fsSL -o /dev/null "$source_repo/dists/stable/main/binary-aarch64/Packages" ||
+              { echo "Chưa có kho tại $source_repo. Hãy chạy build đầy đủ trước."; exit 1; }
           else
-            # Khi build gói hoặc pull kho riêng, dùng repo/ đã tạo/cập nhật trong workspace.
             source_repo="file://$GITHUB_WORKSPACE/repo"
           fi
           rm -f bootstrap-aarch64.zip
           ./scripts/generate-bootstraps.sh --repository "$source_repo" --architectures aarch64
+          unzip -Z1 bootstrap-aarch64.zip | grep -x 'bin/bash' >/dev/null ||
+            { echo "Bootstrap thiếu bin/bash, không đăng."; exit 1; }
 
       - name: Đăng bootstrap lên Releases
         if: env.BOOTSTRAP == 'true'
