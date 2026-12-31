@@ -5,7 +5,17 @@ Kho gói Termux build riêng cho app Tool Script (`com.tool.script`, `aarch64`).
 ## Chạy build
 
 1. **Settings → Pages → Source:** chọn **GitHub Actions**.
-2. **Actions → Build Termux packages → Run workflow.** Lần đầu để mặc định `python,python-pip`.
+2. **Actions → Build Termux packages → Run workflow.**
+
+Danh sách gói nằm trong [`packages.txt`](packages.txt).
+
+## Cập nhật định kỳ
+
+- Tự build lúc 02:00 Chủ nhật (giờ Việt Nam) với mã `termux-packages` mới nhất. GitHub có thể chạy trễ.
+- Đổi lịch: sửa dòng `cron` trong `.github/workflows/build.yml` (giờ UTC).
+- Mỗi lần build thay toàn bộ kho apt, không giữ gói cũ.
+- Repo công khai không có hoạt động trong 60 ngày thì GitHub tự tắt lịch, cần bật lại ở tab Actions.
+- Nếu bản mới của Termux làm lỗi build, kho đang chạy được giữ nguyên.
 
 ## Kết quả
 
@@ -26,5 +36,5 @@ Kho gói Termux build riêng cho app Tool Script (`com.tool.script`, `aarch64`).
 ## Lưu ý
 
 - Kho chưa ký GPG (`trusted=yes`), chỉ hợp để thử.
-- Muốn thêm gói: chạy lại workflow với danh sách gói mới.
-- Đổi tên gói: sửa `APP_PACKAGE` trong workflow rồi build lại từ đầu, xóa hai release `debs` và `bootstrap` cũ.
+- Muốn thêm gói: thêm vào `packages.txt` rồi chạy lại workflow.
+- Đổi tên gói: sửa `APP_PACKAGE` trong workflow rồi build lại từ đầu, xóa release `bootstrap` cũ.

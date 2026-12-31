@@ -2,11 +2,9 @@ name: Build Termux packages
 
 on:
   workflow_dispatch:
-    inputs:
-      packages:
-        description: "Gói thêm vào bootstrap, cách nhau bằng dấu phẩy"
-        default: "python,python-pip"
-        required: true
+  schedule:
+    # 02:00 Chủ nhật giờ Việt Nam (cron tính theo UTC).
+    - cron: "0 19 * * 6"
 
 permissions:
   contents: write
@@ -19,7 +17,6 @@ concurrency:
 
 env:
   APP_PACKAGE: com.tool.script
-  TERMUX_PACKAGES_COMMIT: f0b45a5a67d4e1e739b2896d5e6fc88f1457dbe4
 
 jobs:
   build:
@@ -39,8 +36,9 @@ jobs:
       - name: Tải termux-packages
         run: |
           git init -q termux-packages
-          git -C termux-packages fetch -q --depth 1 https://github.com/termux/termux-packages "$TERMUX_PACKAGES_COMMIT"
+          git -C termux-packages fetch -q --depth 1 https://github.com/termux/termux-packages master
           git -C termux-packages checkout -q FETCH_HEAD
+          git -C termux-packages log -1 --format='termux-packages %H %cd'
 
       - name: Vá tên gói và địa chỉ kho
         run: |
@@ -48,30 +46,29 @@ jobs:
           bash scripts/patch.sh termux-packages "$APP_PACKAGE" "$repo_url"
           git -C termux-packages diff
 
+      - name: Đọc packages.txt
+        run: |
+          list=$(sed 's/#.*//' packages.txt | tr -d ' \t\r' | grep -v '^$' | paste -sd, -)
+          [ -n "$list" ] || { echo "packages.txt trống"; exit 1; }
+          for p in ${list//,/ }; do
+            [[ "$p" =~ ^[a-z0-9][a-z0-9+.-]*$ && -f "termux-packages/packages/$p/build.sh" ]] || { echo "Không có gói: $p"; exit 1; }
+          done
+          echo "PACKAGES=$list" >> "$GITHUB_ENV"
+
       - name: Build bootstrap và các gói
-        env:
-          PACKAGES: ${{ inputs.packages }}
         working-directory: termux-packages
         run: ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "$PACKAGES"
 
-      - name: Lưu deb và bootstrap lên Releases
+      - name: Tạo kho apt
+        run: pipx run termux-apt-repo termux-packages/output repo stable main && du -sh repo
+
+      - name: Đăng bootstrap lên Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view debs >/dev/null 2>&1 || gh release create debs --title "Gói deb" --notes "Kho lưu các gói đã build" --latest=false
           gh release view bootstrap >/dev/null 2>&1 || gh release create bootstrap --title "Bootstrap" --notes "Bootstrap cho $APP_PACKAGE" --latest=false
-          gh release upload debs termux-packages/output/*.deb --clobber
           sha256sum termux-packages/bootstrap-aarch64.zip | sed 's|termux-packages/||' > bootstrap-aarch64.zip.sha256
           gh release upload bootstrap termux-packages/bootstrap-aarch64.zip bootstrap-aarch64.zip.sha256 --clobber
-
-      - name: Tạo kho apt
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir all
-          gh release download debs -D all -p '*.deb'
-          pipx run termux-apt-repo all repo stable main
-          du -sh repo
 
       - uses: actions/upload-pages-artifact@v5
         with:

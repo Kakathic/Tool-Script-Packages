@@ -1,0 +1,6 @@
+# Danh sách gói cần build, mỗi dòng một tên (tên thư mục trong termux-packages/packages).
+# Dòng bắt đầu bằng # bị bỏ qua. Gói phụ thuộc được build tự động, không cần ghi.
+# Lịch build định kỳ nằm ở mục schedule trong .github/workflows/build.yml.
+
+python
+python-pip
