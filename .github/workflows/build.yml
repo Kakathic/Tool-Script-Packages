@@ -2,8 +2,21 @@ name: Build Termux packages
 
 on:
   workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: "Build bootstrap"
+        type: boolean
+        default: true
+      packages:
+        description: "Build toàn bộ gói trong packages.txt"
+        type: boolean
+        default: true
+      only:
+        description: "Chỉ build gói này (vd: git). Có nhập thì không build lại toàn bộ"
+        type: string
+        default: ""
   schedule:
-    # 02:00 Chủ nhật giờ Việt Nam (cron tính theo UTC).
+    # 02:00 Chủ nhật giờ Việt Nam (cron tính theo UTC). Luôn build toàn bộ gói và bootstrap.
     - cron: "0 19 * * 6"
 
 permissions:
@@ -46,23 +59,70 @@ jobs:
           bash scripts/patch.sh termux-packages "$APP_PACKAGE" "$repo_url"
           git -C termux-packages diff
 
-      - name: Đọc packages.txt
+      - name: Chọn việc cần làm
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_BOOTSTRAP: ${{ inputs.bootstrap }}
+          IN_PACKAGES: ${{ inputs.packages }}
+          IN_ONLY: ${{ inputs.only }}
         run: |
-          list=$(sed 's/#.*//' packages.txt | tr -d ' \t\r' | grep -v '^$' | paste -sd, -)
-          [ -n "$list" ] || { echo "packages.txt trống"; exit 1; }
-          for p in ${list//,/ }; do
-            [[ "$p" =~ ^[a-z0-9][a-z0-9+.-]*$ && -f "termux-packages/packages/$p/build.sh" ]] || { echo "Không có gói: $p"; exit 1; }
-          done
-          echo "PACKAGES=$list" >> "$GITHUB_ENV"
+          split() { tr ', \t\r' '\n\n\n\n' | grep -v '^$' || true; }
+          check() {
+            for p in "$@"; do
+              [[ "$p" =~ ^[a-z0-9][a-z0-9+.-]*$ ]] && compgen -G "termux-packages/*packages/$p/build.sh" >/dev/null || { echo "Không có gói: $p"; exit 1; }
+            done
+          }
+          mapfile -t listed < <(sed 's/#.*//' packages.txt | split)
+          mapfile -t only < <(printf '%s\n' "$IN_ONLY" | split)
+          check "${listed[@]}" "${only[@]}"
+          bootstrap=false
+          mode=none
+          if [ "$EVENT" = schedule ]; then
+            mode=full; bootstrap=true; only=()
+          else
+            [ "$IN_BOOTSTRAP" = true ] && bootstrap=true
+            if [ ${#only[@]} -gt 0 ]; then mode=only
+            elif [ "$IN_PACKAGES" = true ]; then mode=full
+            fi
+          fi
+          [ "$mode" != none ] || [ "$bootstrap" = true ] || { echo "Chưa chọn gì để build"; exit 1; }
+          all=$(printf '%s\n' "${listed[@]}" "${only[@]}" | awk 'NF && !seen[$0]++' | paste -sd, -)
+          [ -n "$all" ] || { echo "packages.txt trống"; exit 1; }
+          {
+            echo "MODE=$mode"
+            echo "BOOTSTRAP=$bootstrap"
+            echo "ONLY=${only[*]}"
+            echo "PACKAGES=$all"
+            echo "REPO_URL=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          } | tee -a "$GITHUB_ENV"
 
-      - name: Build bootstrap và các gói
+      - name: Build toàn bộ từ mã nguồn
+        if: env.MODE == 'full'
         working-directory: termux-packages
         run: ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "$PACKAGES"
 
-      - name: Tạo kho apt
-        run: pipx run termux-apt-repo termux-packages/output repo stable main && du -sh repo
+      - name: Build riêng gói mới (gói phụ thuộc tải từ kho)
+        if: env.MODE == 'only'
+        working-directory: termux-packages
+        run: ./scripts/run-docker.sh ./build-package.sh -i -a aarch64 $ONLY
+
+      - name: Cập nhật kho apt
+        if: env.MODE != 'none'
+        run: |
+          [ "$MODE" = only ] && bash scripts/repo.sh pull "$REPO_URL"
+          bash scripts/repo.sh add termux-packages/output
+          bash scripts/repo.sh index
+
+      - name: Ghép bootstrap từ các gói đã build
+        if: env.BOOTSTRAP == 'true' && env.MODE != 'full'
+        working-directory: termux-packages
+        run: |
+          source_repo="$REPO_URL"
+          [ "$MODE" = only ] && source_repo="file://$GITHUB_WORKSPACE/repo"
+          ./scripts/generate-bootstraps.sh --repository "$source_repo" --architectures aarch64 --add "$PACKAGES"
 
       - name: Đăng bootstrap lên Releases
+        if: env.BOOTSTRAP == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,9 +130,23 @@ jobs:
           sha256sum termux-packages/bootstrap-aarch64.zip | sed 's|termux-packages/||' > bootstrap-aarch64.zip.sha256
           gh release upload bootstrap termux-packages/bootstrap-aarch64.zip bootstrap-aarch64.zip.sha256 --clobber
 
-      - uses: actions/upload-pages-artifact@v5
+      - if: env.MODE != 'none'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: repo
 
       - id: deploy
+        if: env.MODE != 'none'
         uses: actions/deploy-pages@v5
+
+      # Ghi gói mới vào packages.txt để lần build định kỳ không làm mất nó khỏi kho.
+      - name: Ghi gói mới vào packages.txt
+        if: env.MODE == 'only'
+        run: |
+          [ -z "$(tail -c1 packages.txt)" ] || echo >> packages.txt
+          for p in $ONLY; do
+            sed 's/#.*//' packages.txt | tr -d ' \t\r' | grep -qxF "$p" || echo "$p" >> packages.txt
+          done
+          git diff --quiet packages.txt && exit 0
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "packages.txt: thêm $ONLY" packages.txt
+          git pull -q --rebase && git push -q

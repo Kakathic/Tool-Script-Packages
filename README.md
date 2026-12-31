@@ -9,11 +9,23 @@ Kho gói Termux build riêng cho app Tool Script (`com.tool.script`, `aarch64`).
 
 Danh sách gói nằm trong [`packages.txt`](packages.txt).
 
+## Chạy tay: chọn gì
+
+| Lựa chọn | Việc làm |
+|---|---|
+| Bootstrap + toàn bộ gói | Biên dịch lại tất cả |
+| Chỉ toàn bộ gói | Biên dịch lại tất cả, giữ nguyên bootstrap đã đăng |
+| Chỉ bootstrap | Ghép lại từ gói có sẵn trong kho, không biên dịch |
+| Nhập ô **only** | Chỉ build gói đó, thêm vào kho và `packages.txt`; tích bootstrap thì ghép lại cả bootstrap |
+
+"Chỉ bootstrap" và ô **only** cần kho đã có từ một lần build đầy đủ.
+Gói phụ thuộc đã có đúng phiên bản trong kho được tải về; nếu Termux đã lên phiên bản mới thì được build lại.
+
 ## Cập nhật định kỳ
 
 - Tự build lúc 02:00 Chủ nhật (giờ Việt Nam) với mã `termux-packages` mới nhất. GitHub có thể chạy trễ.
 - Đổi lịch: sửa dòng `cron` trong `.github/workflows/build.yml` (giờ UTC).
-- Mỗi lần build thay toàn bộ kho apt, không giữ gói cũ.
+- Mỗi lần build đầy đủ thay toàn bộ kho apt, không giữ gói cũ.
 - Repo công khai không có hoạt động trong 60 ngày thì GitHub tự tắt lịch, cần bật lại ở tab Actions.
 - Nếu bản mới của Termux làm lỗi build, kho đang chạy được giữ nguyên.
 
