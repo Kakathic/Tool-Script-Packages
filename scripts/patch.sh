@@ -41,3 +41,9 @@ sed -i 's|RELEASE_FILE_SIG_URL="${RELEASE_FILE_URL}.gpg"|RELEASE_FILE_SIG_URL="$
 sed -i 's|if ! gpg --verify "${RELEASE_FILE}.gpg" "${RELEASE_FILE}"; then|if false; then # kho riêng chưa ký|' "$get"
 grep -qF 'RELEASE_FILE_SIG_URL="${RELEASE_FILE_URL}"' "$get"
 ! grep -qF 'gpg --verify' "$get"
+
+# 6. Đảm bảo thư mục đích tồn tại trước khi ghi script fallback vào bootstrap.
+bootstrap=$src/scripts/generate-bootstraps.sh
+grep -qF '# TODO: Remove it when Termux app supports `pacman` bootstraps installation.' "$bootstrap"
+sed -i '/# TODO: Remove it when Termux app supports `pacman` bootstraps installation./i\	mkdir -p "${BOOTSTRAP_ROOTFS}/${TERMUX__PREFIX__PROFILE_D_DIR}"' "$bootstrap"
+grep -qF 'mkdir -p "${BOOTSTRAP_ROOTFS}/${TERMUX__PREFIX__PROFILE_D_DIR}"' "$bootstrap"
