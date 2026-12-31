@@ -118,8 +118,13 @@ jobs:
         if: env.BOOTSTRAP == 'true'
         working-directory: termux-packages
         run: |
-          source_repo="$REPO_URL"
-          [ "$MODE" != none ] && source_repo="file://$GITHUB_WORKSPACE/repo"
+          if [ "$MODE" = none ]; then
+            # Chưa build/cập nhật kho riêng: lấy gói nền từ kho Termux chính thức.
+            source_repo="https://packages-cf.termux.dev/apt/termux-main"
+          else
+            # Khi build gói hoặc pull kho riêng, dùng repo/ đã tạo/cập nhật trong workspace.
+            source_repo="file://$GITHUB_WORKSPACE/repo"
+          fi
           rm -f bootstrap-aarch64.zip
           ./scripts/generate-bootstraps.sh --repository "$source_repo" --architectures aarch64
 
