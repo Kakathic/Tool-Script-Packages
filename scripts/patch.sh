@@ -27,3 +27,17 @@ termux_step_pre_configure() {
 	autoreconf -vfi
 }
 PATCH
+
+# 4. Cho phép build-package.sh -i tải gói phụ thuộc đã build từ kho riêng thay vì biên dịch lại.
+sed -i "s|^TERMUX_REPO_APP__PACKAGE_NAME=\"com.termux\"|TERMUX_REPO_APP__PACKAGE_NAME=\"$pkg_name\"|" "$props"
+grep -qxF "TERMUX_REPO_APP__PACKAGE_NAME=\"$pkg_name\"" "$props"
+jq --arg url "$repo_url" 'with_entries(if .key == "pkg_format" then . else .value += {url: $url, distribution: "stable", component: "main"} end)' \
+	"$src/repo.json" > "$src/repo.json.new"
+mv "$src/repo.json.new" "$src/repo.json"
+
+# 5. Kho chưa ký GPG: bỏ bước kiểm tra chữ ký (vẫn kiểm tra SHA-256 của từng gói, tải qua HTTPS).
+get=$src/scripts/build/termux_get_repo_files.sh
+sed -i 's|RELEASE_FILE_SIG_URL="${RELEASE_FILE_URL}.gpg"|RELEASE_FILE_SIG_URL="${RELEASE_FILE_URL}"|' "$get"
+sed -i 's|if ! gpg --verify "${RELEASE_FILE}.gpg" "${RELEASE_FILE}"; then|if false; then # kho riêng chưa ký|' "$get"
+grep -qF 'RELEASE_FILE_SIG_URL="${RELEASE_FILE_URL}"' "$get"
+! grep -qF 'gpg --verify' "$get"
