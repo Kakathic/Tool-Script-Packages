@@ -36,6 +36,8 @@ Gói phụ thuộc đã có đúng phiên bản trong kho được tải về; n
 | Bootstrap | `https://github.com/Kakathic/Tool-Script-Packages/releases/download/bootstrap/bootstrap-aarch64.zip` |
 | Kho apt | `https://kakathic.github.io/Tool-Script-Packages` |
 
+Bootstrap chỉ có phần nền. Cài Python sau khi giải nén: `pkg install python python-pip`.
+
 ## Phía app cần làm (chưa có trong app)
 
 1. Giải nén bootstrap vào `/data/data/com.tool.script/files/usr`.

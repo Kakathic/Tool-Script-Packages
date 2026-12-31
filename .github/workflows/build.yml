@@ -113,13 +113,15 @@ jobs:
           bash scripts/repo.sh add termux-packages/output
           bash scripts/repo.sh index
 
-      - name: Ghép bootstrap từ các gói đã build
-        if: env.BOOTSTRAP == 'true' && env.MODE != 'full'
+      # Bootstrap chỉ gồm phần nền (có pkg/apt); gói trong packages.txt nằm ở kho, cài bằng pkg.
+      - name: Ghép bootstrap tối giản
+        if: env.BOOTSTRAP == 'true'
         working-directory: termux-packages
         run: |
           source_repo="$REPO_URL"
-          [ "$MODE" = only ] && source_repo="file://$GITHUB_WORKSPACE/repo"
-          ./scripts/generate-bootstraps.sh --repository "$source_repo" --architectures aarch64 --add "$PACKAGES"
+          [ "$MODE" != none ] && source_repo="file://$GITHUB_WORKSPACE/repo"
+          rm -f bootstrap-aarch64.zip
+          ./scripts/generate-bootstraps.sh --repository "$source_repo" --architectures aarch64
 
       - name: Đăng bootstrap lên Releases
         if: env.BOOTSTRAP == 'true'
