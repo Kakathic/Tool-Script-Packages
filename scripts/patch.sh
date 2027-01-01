@@ -47,3 +47,9 @@ bootstrap=$src/scripts/generate-bootstraps.sh
 grep -qF '# TODO: Remove it when Termux app supports `pacman` bootstraps installation.' "$bootstrap"
 sed -i '/# TODO: Remove it when Termux app supports `pacman` bootstraps installation./i\	mkdir -p "${BOOTSTRAP_ROOTFS}/${TERMUX__PREFIX__PROFILE_D_DIR}"' "$bootstrap"
 grep -qF 'mkdir -p "${BOOTSTRAP_ROOTFS}/${TERMUX__PREFIX__PROFILE_D_DIR}"' "$bootstrap"
+
+# 7. Dùng bản mirror Debian có cùng SHA-256 vì archive.hadrons.org timeout trên Actions.
+libmd=$src/packages/libmd/build.sh
+grep -qxF 'TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"' "$libmd"
+sed -i 's|^TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"$|TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"|' "$libmd"
+grep -qxF 'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"' "$libmd"
