@@ -15,6 +15,10 @@ on:
         description: "Chỉ build gói này (vd: git). Có nhập thì không build lại toàn bộ"
         type: string
         default: ""
+      clean:
+        description: "Build lại từ đầu (bỏ qua các gói đã lưu)"
+        type: boolean
+        default: false
   schedule:
     # 02:00 Chủ nhật giờ Việt Nam (cron tính theo UTC). Luôn build toàn bộ gói và bootstrap.
     - cron: "0 19 * * 6"
@@ -106,10 +110,53 @@ jobs:
             echo "REPO_URL=$repo_url"
           } | tee -a "$GITHUB_ENV"
 
+      # Gói đã build của lần trước (kể cả lần bị lỗi) được nạp lại, script của Termux tự bỏ qua gói đúng phiên bản.
+      - name: Lấy gói đã lưu
+        if: env.MODE == 'full' && inputs.clean != true
+        uses: actions/cache/restore@v6
+        with:
+          path: state
+          key: termux-state-${{ env.APP_PACKAGE }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: termux-state-${{ env.APP_PACKAGE }}-
+
+      - name: Nạp lại gói đã build
+        if: env.MODE == 'full' && inputs.clean != true
+        working-directory: termux-packages
+        run: |
+          [ -f ../state/data.tar.zst ] || { echo "Chưa có gói nào được lưu, build từ đầu."; exit 0; }
+          ./scripts/run-docker.sh true
+          zstd -dc ../state/data.tar.zst | docker exec -i termux-package-builder sudo tar -C / -xpf -
+          mkdir -p output
+          find ../state/output -name '*.deb' -exec mv -t output {} +
+          echo "Đã nạp $(find output -name '*.deb' | wc -l) tệp deb."
+
       - name: Build toàn bộ từ mã nguồn
         if: env.MODE == 'full'
+        # Thấp hơn giới hạn của job để còn thời gian lưu khi build quá lâu.
+        timeout-minutes: 300
         working-directory: termux-packages
         run: ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "$PACKAGES"
+
+      - name: Đóng gói phần đã build
+        if: always() && env.MODE == 'full'
+        run: |
+          docker container inspect termux-package-builder >/dev/null 2>&1 || exit 0
+          paths=$(docker exec termux-package-builder sh -c "cd / && ls -d data/data/.built-packages data/data/$APP_PACKAGE home/builder/.termux-build/*/host-build 2>/dev/null" || true)
+          grep -qx data/data/.built-packages <<<"$paths" || { echo "Chưa build xong gói nào."; exit 0; }
+          rm -rf state
+          mkdir -p state/output
+          bash scripts/repo.sh prune termux-packages/output
+          find termux-packages/output -name '*.deb' -exec cp -t state/output {} +
+          docker exec termux-package-builder sudo tar -C / -cf - $paths | zstd -T0 -q > state/data.tar.zst
+          du -sh state
+          echo "SAVE_STATE=true" >> "$GITHUB_ENV"
+
+      - name: Lưu gói đã build
+        if: always() && env.SAVE_STATE == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: state
+          key: termux-state-${{ env.APP_PACKAGE }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Build riêng gói mới (gói phụ thuộc tải từ kho)
         if: env.MODE == 'only'
