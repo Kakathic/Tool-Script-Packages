@@ -123,12 +123,29 @@ jobs:
         if: env.MODE == 'full' && inputs.clean != true
         working-directory: termux-packages
         run: |
+          set -o pipefail
           [ -f ../state/data.tar.zst ] || { echo "Chưa có gói nào được lưu, build từ đầu."; exit 0; }
-          ./scripts/run-docker.sh true
-          zstd -dc ../state/data.tar.zst | docker exec -i termux-package-builder sudo tar -C / -xpf -
-          mkdir -p output
-          find ../state/output -name '*.deb' -exec mv -t output {} +
-          echo "Đã nạp $(find output -name '*.deb' | wc -l) tệp deb."
+          log="$RUNNER_TEMP/restore.log"
+          # Giải nén bằng --user root, không qua sudo trong container.
+          restore() {
+            ./scripts/run-docker.sh true &&
+            zstd -dc ../state/data.tar.zst | docker exec -i --user root termux-package-builder tar -C / -xpf - &&
+            mkdir -p output &&
+            find ../state/output -name '*.deb' -exec mv -t output {} +
+          }
+          if restore 2>&1 | tee "$log"; then
+            echo "Đã nạp $(find output -name '*.deb' | wc -l) tệp deb."
+          else
+            code=$?
+            msg=$(tail -n 25 "$log" | tail -c 3000)
+            msg=${msg//'%'/'%25'}
+            msg=${msg//$'\r'/}
+            msg=${msg//$'\n'/'%0A'}
+            echo "::warning title=Nạp gói đã lưu lỗi (mã $code), build từ đầu::$msg"
+            # Bỏ container và các deb nạp dở để không build trên dữ liệu thiếu.
+            docker rm -f termux-package-builder >/dev/null 2>&1 || true
+            rm -f output/*.deb
+          fi
 
       - name: Build toàn bộ từ mã nguồn
         if: env.MODE == 'full'
@@ -169,7 +186,7 @@ jobs:
           mkdir -p state/output
           bash scripts/repo.sh prune termux-packages/output
           find termux-packages/output -name '*.deb' -exec cp -t state/output {} +
-          docker exec termux-package-builder sudo tar -C / -cf - $paths | zstd -T0 -q > state/data.tar.zst
+          docker exec --user root termux-package-builder tar -C / -cf - $paths | zstd -T0 -q > state/data.tar.zst
           du -sh state
           echo "SAVE_STATE=true" >> "$GITHUB_ENV"
 
