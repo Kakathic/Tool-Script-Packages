@@ -59,3 +59,50 @@ for f in "$src/scripts/build-bootstraps.sh" "$bootstrap"; do
 	sed -i -e 's|^\([[:space:]]*\)PACKAGES+=("command-not-found")$|\1:|' -e 's|^\([[:space:]]*\)pull_package command-not-found$|\1:|' "$f"
 	! grep -qE 'PACKAGES\+=\("command-not-found"\)|pull_package command-not-found' "$f"
 done
+
+# 9. GitLab tạo lại tệp nén tự động nên SHA-256 bị lệch: dùng bản phát hành chính thức của cairo.
+cairo=$src/packages/libcairo/build.sh
+if grep -qxF 'TERMUX_PKG_VERSION="1.18.6"' "$cairo"; then
+	sed -i -e 's|^TERMUX_PKG_SRCURL=.*|TERMUX_PKG_SRCURL="https://cairographics.org/releases/cairo-${TERMUX_PKG_VERSION}.tar.xz"|' \
+		-e 's|^TERMUX_PKG_SHA256=.*|TERMUX_PKG_SHA256=1c767308174337a74694da0f3ec069c271452163a1ef4540964c50c301f157d4|' "$cairo"
+	grep -qF 'https://cairographics.org/releases/' "$cairo"
+fi
+
+# 10. Tải lỗi hoặc sai SHA-256 thì thử mirror khai báo sẵn; chỉ nhận tệp đúng SHA-256.
+dl=$src/scripts/build/termux_download.sh
+grep -qx 'termux_download() {' "$dl"
+sed -i 's/^termux_download() {$/termux_download_one() {/' "$dl"
+cat > "$dl.fallback" <<'PATCH'
+termux_mirrors() {
+	local u=$1
+	case $u in
+		https://mirrors.kernel.org/gnu/*) printf '%s\n' "https://ftpmirror.gnu.org/${u#*/gnu/}" "https://ftp.gnu.org/gnu/${u#*/gnu/}" ;;
+		https://ftp.gnu.org/gnu/*) printf '%s\n' "https://mirrors.kernel.org/gnu/${u#*/gnu/}" "https://ftpmirror.gnu.org/${u#*/gnu/}" ;;
+		https://ftpmirror.gnu.org/*) printf '%s\n' "https://mirrors.kernel.org/gnu/${u#*ftpmirror.gnu.org/}" ;;
+		https://deb.debian.org/debian/*) printf '%s\n' "https://ftp.debian.org/debian/${u#*/debian/}" ;;
+		https://ftp.debian.org/debian/*) printf '%s\n' "https://deb.debian.org/debian/${u#*/debian/}" ;;
+		https://download.savannah.gnu.org/releases/*) printf '%s\n' "https://download-mirror.savannah.gnu.org/releases/${u#*/releases/}" ;;
+		https://downloads.apache.org/*) printf '%s\n' "https://archive.apache.org/dist/${u#*downloads.apache.org/}" ;;
+		https://download.gnome.org/sources/*) printf '%s\n' "https://ftp.gnome.org/pub/gnome/sources/${u#*/sources/}" ;;
+		https://xorg.freedesktop.org/releases/*) printf '%s\n' "https://www.x.org/releases/${u#*/releases/}" ;;
+		https://downloads.xiph.org/releases/*) printf '%s\n' "https://ftp.osuosl.org/pub/xiph/releases/${u#*/releases/}" ;;
+		https://www.gnupg.org/ftp/gcrypt/*) printf '%s\n' "https://mirrors.dotsrc.org/gcrypt/${u#*/gcrypt/}" ;;
+	esac
+}
+
+termux_download() {
+	termux_download_one "$@" && return 0
+	# Không có SHA-256 thì không kiểm được tệp từ mirror.
+	[[ "${3-}" =~ ^[0-9a-f]{64}$ ]] || return 1
+	local mirror
+	for mirror in $(termux_mirrors "$1"); do
+		echo "Thử nguồn dự phòng: $mirror" 1>&2
+		termux_download_one "$mirror" "$2" "$3" && return 0
+	done
+	return 1
+}
+
+PATCH
+sed -i "/^# Make script standalone executable/e cat '$dl.fallback'" "$dl"
+rm "$dl.fallback"
+grep -qx 'termux_download() {' "$dl"
