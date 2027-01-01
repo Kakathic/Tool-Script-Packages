@@ -130,6 +130,8 @@ jobs:
           restore() {
             ./scripts/run-docker.sh true &&
             zstd -dc ../state/data.tar.zst | docker exec -i --user root termux-package-builder tar -C / -xpf - &&
+            # tar tạo thư mục cha thiếu dưới quyền root, builder sẽ không ghi được: trả lại quyền.
+            docker exec --user root termux-package-builder sh -c 'd=/home/builder/.termux-build; [ ! -d "$d" ] || chown -R --reference=/home/builder "$d"' &&
             mkdir -p output &&
             find ../state/output -name '*.deb' -exec mv -t output {} +
           }
