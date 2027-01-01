@@ -135,7 +135,29 @@ jobs:
         # Thấp hơn giới hạn của job để còn thời gian lưu khi build quá lâu.
         timeout-minutes: 300
         working-directory: termux-packages
-        run: ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "$PACKAGES"
+        run: |
+          set -o pipefail
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "$PACKAGES" 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # Đưa phần cuối log lên mục Annotations để thấy ngay gói nào lỗi, không phải lục log dài.
+      - name: Báo lỗi build
+        if: failure() && env.MODE == 'full'
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          [ -f "$log" ] || exit 0
+          clean=$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" | tr -d '\r')
+          failed=$(grep -a "^Failed to build package" <<<"$clean" | tail -n 1 || true)
+          msg=$(printf '%s\n' "$clean" | tail -n 40 | tail -c 3500)
+          msg=${msg//'%'/'%25'}
+          msg=${msg//$'\n'/'%0A'}
+          echo "::error title=${failed:-Build lỗi}::$msg"
+
+      - name: Tải log build lên
+        if: failure() && env.MODE == 'full'
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
 
       - name: Đóng gói phần đã build
         if: always() && env.MODE == 'full'
