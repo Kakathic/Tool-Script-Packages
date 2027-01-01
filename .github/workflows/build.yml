@@ -179,6 +179,8 @@ jobs:
       - name: Đóng gói phần đã build
         if: always() && env.MODE == 'full'
         run: |
+          # Nén lỗi thì dừng, không lưu tệp hỏng đè lên bản cũ.
+          set -o pipefail
           docker container inspect termux-package-builder >/dev/null 2>&1 || exit 0
           paths=$(docker exec termux-package-builder sh -c "cd / && ls -d data/data/.built-packages data/data/$APP_PACKAGE home/builder/.termux-build/*/host-build 2>/dev/null" || true)
           grep -qx data/data/.built-packages <<<"$paths" || { echo "Chưa build xong gói nào."; exit 0; }
