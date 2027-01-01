@@ -209,6 +209,8 @@ jobs:
       - name: Cập nhật kho apt
         if: env.MODE != 'none'
         run: |
+          # Runner có thể thiếu apt-ftparchive (gói apt-utils), lỗi thoát mã 127.
+          command -v apt-ftparchive >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils; }
           [ "$MODE" = only ] && bash scripts/repo.sh pull "$REPO_URL"
           bash scripts/repo.sh add termux-packages/output
           bash scripts/repo.sh index
