@@ -24,9 +24,19 @@ termux_step_pre_configure() {
 	local pkg_in="$TERMUX_PKG_SRCDIR/scripts/pkg.in"
 	sed -i 's/^select_mirror() {$/select_mirror() {\n\treturn 0/' "$pkg_in"
 	grep -A1 '^select_mirror() {$' "$pkg_in" | grep -q 'return 0' || termux_error_exit "Không vá được pkg.in"
+	# configure chỉ đổi đường dẫn theo biến môi trường, không có thì mặc định com.termux.
+	export TERMUX_APP_PACKAGE TERMUX_BASE_DIR TERMUX_CACHE_DIR TERMUX_PREFIX TERMUX_ANDROID_HOME
 	autoreconf -vfi
 }
 PATCH
+# Tăng revision để gói đã lưu trong cache hoặc đã cài trên máy được thay bằng bản vá này.
+tools=$src/packages/termux-tools/build.sh
+rev=$(sed -n 's/^TERMUX_PKG_REVISION=//p' "$tools")
+if [ -n "$rev" ]; then
+	sed -i "s/^TERMUX_PKG_REVISION=.*/TERMUX_PKG_REVISION=$((rev + 100))/" "$tools"
+else
+	sed -i '/^TERMUX_PKG_VERSION=/a TERMUX_PKG_REVISION=100' "$tools"
+fi
 
 # 4. Cho phép build-package.sh -i tải gói phụ thuộc đã build từ kho riêng thay vì biên dịch lại.
 sed -i "s|^TERMUX_REPO_APP__PACKAGE_NAME=\"com.termux\"|TERMUX_REPO_APP__PACKAGE_NAME=\"$pkg_name\"|" "$props"

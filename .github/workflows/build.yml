@@ -230,6 +230,9 @@ jobs:
           ./scripts/generate-bootstraps.sh --repository "$source_repo" --architectures aarch64
           unzip -Z1 bootstrap-aarch64.zip | grep -x 'bin/bash' >/dev/null ||
             { echo "Bootstrap thiếu bin/bash, không đăng."; exit 1; }
+          if unzip -p bootstrap-aarch64.zip bin/pkg bin/login | grep '/data/data/com\.termux/' >/dev/null; then
+            echo "Bootstrap còn đường dẫn com.termux, không đăng."; exit 1
+          fi
 
       - name: Đăng bootstrap lên Releases
         if: env.BOOTSTRAP == 'true'
