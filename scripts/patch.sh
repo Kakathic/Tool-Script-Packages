@@ -53,3 +53,9 @@ libmd=$src/packages/libmd/build.sh
 grep -qxF 'TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"' "$libmd"
 sed -i 's|^TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"$|TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"|' "$libmd"
 grep -qxF 'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"' "$libmd"
+
+# 8. Bỏ command-not-found: lúc build nó tải Contents từ chính kho này, mà kho chưa đăng thì 404.
+for f in "$src/scripts/build-bootstraps.sh" "$bootstrap"; do
+	sed -i -e 's|^\([[:space:]]*\)PACKAGES+=("command-not-found")$|\1:|' -e 's|^\([[:space:]]*\)pull_package command-not-found$|\1:|' "$f"
+	! grep -qE 'PACKAGES\+=\("command-not-found"\)|pull_package command-not-found' "$f"
+done
