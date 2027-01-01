@@ -18,7 +18,7 @@ Danh sách gói nằm trong [`packages.txt`](packages.txt).
 | Chỉ bootstrap | Ghép lại từ gói có sẵn trong kho, không biên dịch |
 | Nhập ô **only** | Chỉ build gói đó, thêm vào kho và `packages.txt`; tích bootstrap thì ghép lại cả bootstrap |
 
-"Chỉ bootstrap" và ô **only** cần kho đã có từ một lần build đầy đủ.
+Nếu chưa có kho, "Chỉ bootstrap" và ô **only** tự chuyển sang build toàn bộ gói.
 Gói phụ thuộc đã có đúng phiên bản trong kho được tải về; nếu Termux đã lên phiên bản mới thì được build lại.
 
 ## Cập nhật định kỳ
