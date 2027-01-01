@@ -3,6 +3,7 @@
 # repo.sh pull <địa chỉ kho>   tải các gói đang có trên kho về repo/pool
 # repo.sh add <thư mục deb>    thêm gói mới, thay bản cũ cùng tên
 # repo.sh index                tạo lại Packages và Release
+# repo.sh prune <thư mục deb>  chỉ giữ phiên bản mới nhất của mỗi gói
 set -euo pipefail
 
 pool=repo/pool
@@ -27,6 +28,26 @@ case $1 in
 			rm -f "$pool/${name%%_*}"_*.deb
 		done
 		cp "$2"/*.deb "$pool/"
+		;;
+	prune)
+		declare -A newest=()
+		for deb in "$2"/*.deb; do
+			[ -e "$deb" ] || continue
+			IFS=_ read -r name version arch <<<"$(basename "$deb" .deb)"
+			key=${name}_$arch
+			old=${newest[$key]:-}
+			if [ -z "$old" ]; then
+				newest[$key]=$deb
+				continue
+			fi
+			IFS=_ read -r _ old_version _ <<<"$(basename "$old" .deb)"
+			if dpkg --compare-versions "$version" gt "$old_version"; then
+				rm -f "$old"
+				newest[$key]=$deb
+			else
+				rm -f "$deb"
+			fi
+		done
 		;;
 	index)
 		rm -rf "$dist"
