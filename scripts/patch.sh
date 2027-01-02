@@ -116,3 +116,9 @@ PATCH
 sed -i "/^# Make script standalone executable/e cat '$dl.fallback'" "$dl"
 rm "$dl.fallback"
 grep -qx 'termux_download() {' "$dl"
+
+# 11. git không kèm gitk / git-gui: app không có X11, mà riêng hai phần này kéo theo tk và cả chuỗi thư viện đồ họa.
+git_pkg=$src/packages/git
+rm -f "$git_pkg/git-gitk.subpackage.sh" "$git_pkg/git-gui.subpackage.sh"
+sed -i -e '/^--with-tcltk=/d' -e 's|^NO_GETTEXT=1$|NO_GETTEXT=1\nNO_TCLTK=1|' "$git_pkg/build.sh"
+grep -qx 'NO_TCLTK=1' "$git_pkg/build.sh"
